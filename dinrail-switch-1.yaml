@@ -43,7 +43,7 @@ uart:
 status_led:
   pin:
     number: P15
-    inverted: true
+    inverted: false
 
 output:
   - platform: gpio
