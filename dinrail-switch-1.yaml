@@ -2,10 +2,8 @@ substitutions:
   device_name: "dinrail-switch-1"
   friendly_name: "Tongou Meter 1"
   # Replace with the 4 values extracted from this unit's flash dump (0x001d5000 / 0x001d9000)
-  voltage_ref: "15968"
-  current_ref: "124180"
-  power_ref: "309.1"
-  energy_ref: "2653"
+#  voltage_ref: "15968"
+#  current_ref: "124180"
 
 esphome:
   name: ${device_name}
@@ -95,10 +93,10 @@ sensor:
     uart_id: uart_bl0942
     line_frequency: 50Hz
     update_interval: 1s
-    voltage_reference: ${voltage_ref}
-    current_reference: ${current_ref}
-    power_reference: ${power_ref}
-    energy_reference: ${energy_ref}
+#    voltage_reference: ${voltage_ref}
+#    current_reference: ${current_ref}
+#    power_reference: ${power_ref}
+#    energy_reference: ${energy_ref}
     voltage:
       name: "Voltage"
       accuracy_decimals: 1
@@ -109,8 +107,8 @@ sensor:
       name: "Power"
       accuracy_decimals: 1
       # Uncomment if Power reads negative due to wiring orientation:
-      # filters:
-      #   - multiply: -1
+      filters:
+       - multiply: -1
     energy:
       name: "Energy"
       accuracy_decimals: 3
