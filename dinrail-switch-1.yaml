@@ -24,6 +24,7 @@ api:
 ota:
   - platform: esphome
     encryption:
+      allow_plaintext_upload: true
 
 wifi:
   ssid: !secret wifi_ssid
