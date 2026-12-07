@@ -1,5 +1,5 @@
 substitutions:
-  device_name: "tongou-meter-1"
+  device_name: "dinrail-switch-1"
   friendly_name: "Tongou Meter 1"
   # Replace with the 4 values extracted from this unit's flash dump (0x001d5000 / 0x001d9000)
   voltage_ref: "15968"
