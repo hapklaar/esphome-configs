@@ -2,8 +2,8 @@ substitutions:
   device_name: "dinrail-switch-1"
   friendly_name: "Tongou Meter 1"
   # Replace with the 4 values extracted from this unit's flash dump (0x001d5000 / 0x001d9000)
-#  voltage_ref: "15968"
-#  current_ref: "124180"
+  voltage_ref: "15968"
+  current_ref: "124180"
 
 esphome:
   name: ${device_name}
@@ -22,7 +22,7 @@ api:
 ota:
   - platform: esphome
     encryption:
-      allow_plaintext_upload: true
+#      allow_plaintext_upload: true
 
 wifi:
   ssid: !secret wifi_ssid
@@ -93,8 +93,8 @@ sensor:
     uart_id: uart_bl0942
     line_frequency: 50Hz
     update_interval: 1s
-#    voltage_reference: ${voltage_ref}
-#    current_reference: ${current_ref}
+    voltage_reference: ${voltage_ref}
+    current_reference: ${current_ref}
 #    power_reference: ${power_ref}
 #    energy_reference: ${energy_ref}
     voltage:
