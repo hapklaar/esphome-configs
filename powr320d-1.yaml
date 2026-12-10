@@ -92,10 +92,12 @@ sensor:
 
   - platform: total_daily_energy
     name: $friendly_name Total Daily Energy
+    id: total_daily_energy_sensor
     power_id: w_sensor
+    unit_of_measurement: kWh
+    accuracy_decimals: 3
     filters:
       - multiply: 0.001
-    unit_of_measurement: kWh
 
   - platform: wifi_signal
     name: $friendly_name Wifi RSSI
@@ -103,7 +105,7 @@ sensor:
 
   - platform: uptime
     id: uptime_sensor
-    internal: True
+    internal: true
     on_raw_value:
       then:
         - text_sensor.template.publish:
@@ -114,7 +116,7 @@ sensor:
               seconds = seconds % (24 * 3600);
               int hours = seconds / 3600;
               seconds = seconds % 3600;
-              int minutes = seconds /  60;
+              int minutes = seconds / 60;
               seconds = seconds % 60;
               return (
                 (days ? to_string(days) + "d " : "") +
@@ -146,7 +148,7 @@ binary_sensor:
     on_click:
       - max_length: 350ms # short press to toggle the relay
         then:
-          switch.toggle: relay_1
+          - switch.toggle: relay_1
       - min_length: 360ms # long press to cycle display info
         max_length: 3s
         then:
@@ -154,17 +156,19 @@ binary_sensor:
               condition:
                 binary_sensor.is_on: page
               then:
-                binary_sensor.template.publish:
-                  id: page
-                  state: OFF
+                - binary_sensor.template.publish:
+                    id: page
+                    state: OFF
               else:
-                binary_sensor.template.publish:
-                  id: page
-                  state: ON
+                - binary_sensor.template.publish:
+                    id: page
+                    state: ON
+
   - platform: template # this is a fake sensor to tell the screen which info to show on display
     id: page
     trigger_on_initial_state: true
     internal: true
+
   - platform: template
     name: $friendly_name Load
     id: load_on
@@ -180,31 +184,31 @@ binary_sensor:
       }
 
 display:
-  platform: tm1621
-  id: tm1621_display
-  cs_pin: GPIO25
-  data_pin: GPIO14
-  read_pin: GPIO26
-  write_pin: GPIO27
-  lambda: |-
-    if (id(page).state) {
-      it.display_voltage(true);
-      it.display_kwh(false);
-      it.printf(0, "%.1f", id(v_sensor).state);
-      it.printf(1, "%.1f", id(a_sensor).state);
-    } else {
-      it.display_voltage(false);
-      it.display_kwh(true);
-      it.printf(0, "%.1f", id(wh_sensor).state/1000);
-      it.printf(1, "%.1f", id(w_sensor).state);
-    }
+  - platform: tm1621
+    id: tm1621_display
+    cs_pin: GPIO25
+    data_pin: GPIO14
+    read_pin: GPIO26
+    write_pin: GPIO27
+    lambda: |-
+      if (id(page).state) {
+        it.display_voltage(true);
+        it.display_kwh(false);
+        it.printf(0, "%.1f", id(v_sensor).state);
+        it.printf(1, "%.1f", id(a_sensor).state);
+      } else {
+        it.display_voltage(false);
+        it.display_kwh(true);
+        it.printf(0, "%.1f", id(total_daily_energy_sensor).state);
+        it.printf(1, "%.1f", id(w_sensor).state);
+      }
 
 output:
   - platform: ledc
     id: led
     pin:
       number: GPIO18
-      inverted: True
+      inverted: true
 
 switch:
   - platform: template
@@ -215,6 +219,7 @@ switch:
       - switch.turn_on: relay_off
     turn_on_action:
       - switch.turn_on: relay_on
+
   - platform: gpio
     restore_mode: ALWAYS_OFF
     internal: true
@@ -225,6 +230,7 @@ switch:
       - switch.turn_off: relay_off # bi-stable relay so no need to keep on
       - light.turn_off: switch_led
     interlock: [relay_on]
+
   - platform: gpio
     restore_mode: ALWAYS_OFF
     internal: true
@@ -237,6 +243,7 @@ switch:
       - switch.turn_off: relay_on # bi-stable relay so no need to keep on
       - light.turn_on: switch_led
     interlock: [relay_off]
+
   - platform: restart
     name: $friendly_name Restart
 
@@ -257,22 +264,22 @@ light:
   - platform: monochromatic
     id: switch_led
     output: led
-    internal: True
+    internal: true
   - platform: status_led
     id: wifi_status_led
-    internal: True
+    internal: true
     pin:
       number: GPIO05
-      inverted: True
+      inverted: true
       ignore_strapping_warning: true
 
 interval:
   - interval: 30s
     then:
-      if:
-        condition:
-          wifi.connected:
-        then:
-          - light.turn_on: wifi_status_led
-        else:
-          - light.turn_off: wifi_status_led
+      - if:
+          condition:
+            wifi.connected:
+          then:
+            - light.turn_on: wifi_status_led
+          else:
+            - light.turn_off: wifi_status_led
