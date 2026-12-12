@@ -1,15 +1,17 @@
 esphome:
   name: tdisplay-s3-amoled-temp
   friendly_name: tdisplay-s3-amoled-temp
-  platformio_options:
-    build_unflags: -Werror=all
-    board_build.flash_mode: dio
 
 esp32:
   board: esp32-s3-devkitc-1
   variant: esp32s3
+  flash_size: 16MB
   framework:
     type: esp-idf
+
+psram:
+  mode: octal
+  speed: 80MHz
 
 spi:
   id: quad_spi
@@ -20,9 +22,6 @@ spi:
     - 7
     - 48
     - 5
-
-psram:
-  mode: octal
 
 logger:
   level: DEBUG
@@ -88,7 +87,7 @@ color:
 time:
   - platform: homeassistant
     id: esptime
-    
+
 sensor:
   - platform: adc
     pin: GPIO04
@@ -124,8 +123,6 @@ sensor:
     id: shellypro3em_total_power
     entity_id: sensor.441d6474d608_pro3em_active_power_c
     unit_of_measurement: 'W'
-
-
 
   - platform: homeassistant
     id: solar_power
@@ -166,118 +163,74 @@ graph:
         color: color_orange
 
 display:
-  - platform: qspi_dbi
+  - platform: mipi_spi
     id: my_display
-    model: RM67162
-    dimensions:
-      height: 240
-      width: 536
-      offset_height: 0
-      offset_width: 0
-    transform:
-      mirror_x: true
-      mirror_y: false
-      swap_xy: true
-    color_order: rgb
-    invert_colors: false
-    brightness: 175
-    cs_pin: 6
-    reset_pin: 17
+    model: T-DISPLAY-S3-AMOLED
     enable_pin: 38
+    rotation: 90
+    brightness: 175
     pages:
       - id: page1
         lambda: |-
-          auto white = Color(255, 255, 255);
-          auto test = Color(40, 40, 255);
-          auto purple = Color(102, 0, 204);
-          it.filled_rectangle(0, 0, 535, 20, test);
+          auto header_blue = Color(40, 40, 255);
+          it.filled_rectangle(0, 0, 535, 20, header_blue);
           it.strftime(268, -2, id(font_arial_20), id(color_white), TextAlign::CENTER_HORIZONTAL, "%c", id(esptime).now());
 
           if (id(vcc).has_state()) {
             it.printf(450, -2, id(font_arial_20), id(color_white), "%.2f V", id(vcc).state);
-
-            //it.printf(4, 0, id(font_arial_16), id(color_teal_blue), "%.2f V (%.2f %%)", id(vcc).state, id(batterylevel).state);
           }
 
-          if (id(dsmr_total_power).has_state()) 
-            {
+          if (id(dsmr_total_power).has_state()) {
             float pwr = id(dsmr_total_power).state;
-              if (pwr > 1000.0) 
-                {
-                it.printf(268, 0, id(font_bebas_230), id(color_red), TextAlign::CENTER_HORIZONTAL, "%.0f W", id(dsmr_total_power).state);
-                } 
-              else
-                {
-                if (pwr > 750.0) 
-                  {
-                  it.printf(268, 0, id(font_bebas_230), id(color_orange), TextAlign::CENTER_HORIZONTAL, "%.0f W", id(dsmr_total_power).state);
-                  } 
-              else 
-                {
-                if (pwr < 0.0)
-                  {
-                  it.printf(268, 0, id(font_bebas_230), id(color_blue), TextAlign::CENTER_HORIZONTAL, "%.0f W", id(dsmr_total_power).state);
-                  }
-              else
-                  {
-                  it.printf(268, 0, id(font_bebas_230), id(color_green), TextAlign::CENTER_HORIZONTAL, "%.0f W", id(dsmr_total_power).state);
-                  }
-                }
-              }
+            if (pwr > 1000.0) {
+              it.printf(268, 0, id(font_bebas_230), id(color_red), TextAlign::CENTER_HORIZONTAL, "%.0f W", pwr);
+            } else if (pwr > 750.0) {
+              it.printf(268, 0, id(font_bebas_230), id(color_orange), TextAlign::CENTER_HORIZONTAL, "%.0f W", pwr);
+            } else if (pwr < 0.0) {
+              it.printf(268, 0, id(font_bebas_230), id(color_blue), TextAlign::CENTER_HORIZONTAL, "%.0f W", pwr);
+            } else {
+              it.printf(268, 0, id(font_bebas_230), id(color_green), TextAlign::CENTER_HORIZONTAL, "%.0f W", pwr);
             }
+          }
+
       - id: page2
         lambda: |-
-          auto white = Color(255, 255, 255);
-          auto test = Color(40, 40, 255);
-          auto purple = Color(102, 0, 204);
-          it.filled_rectangle(0, 0, 535, 20, test);
+          auto header_blue = Color(40, 40, 255);
+          it.filled_rectangle(0, 0, 535, 20, header_blue);
           it.strftime(268, -2, id(font_arial_20), id(color_white), TextAlign::CENTER_HORIZONTAL, "%c", id(esptime).now());
 
           if (id(vcc).has_state()) {
             it.printf(450, -2, id(font_arial_20), id(color_white), "%.2f V", id(vcc).state);
-
-            //it.printf(4, 0, id(font_arial_16), id(color_teal_blue), "%.2f V (%.2f %%)", id(vcc).state, id(batterylevel).state);
           }
 
-          if (id(dsmr_total_power).has_state()) 
-            {
-            float pwr = id(shellypro3em_total_power).state;
-              if (pwr > 1000.0) 
-                {
-                it.printf(268, 0, id(font_bebas_160), id(color_red), TextAlign::CENTER_HORIZONTAL, "%.0f W", id(dsmr_total_power).state);
-                } 
-              else
-                {
-                if (pwr > 750.0) 
-                  {
-                  it.printf(268, 0, id(font_bebas_160), id(color_orange), TextAlign::CENTER_HORIZONTAL, "%.0f W", id(dsmr_total_power).state);
-                  } 
-              else 
-                {
-                if (pwr < 0.0)
-                  {
-                  it.printf(268, 0, id(font_bebas_160), id(color_blue), TextAlign::CENTER_HORIZONTAL, "%.0f W", id(dsmr_total_power).state);
-                  }
-              else
-                  {
-                  it.printf(268, 0, id(font_bebas_160), id(color_green), TextAlign::CENTER_HORIZONTAL, "%.0f W", id(dsmr_total_power).state);
-                  }
-                }
-              }
+          // Uses dsmr_total_power for both color and value; swap to shellypro3em_total_power if preferred
+          if (id(dsmr_total_power).has_state()) {
+            float pwr = id(dsmr_total_power).state;
+            if (pwr > 1000.0) {
+              it.printf(268, 0, id(font_bebas_160), id(color_red), TextAlign::CENTER_HORIZONTAL, "%.0f W", pwr);
+            } else if (pwr > 750.0) {
+              it.printf(268, 0, id(font_bebas_160), id(color_orange), TextAlign::CENTER_HORIZONTAL, "%.0f W", pwr);
+            } else if (pwr < 0.0) {
+              it.printf(268, 0, id(font_bebas_160), id(color_blue), TextAlign::CENTER_HORIZONTAL, "%.0f W", pwr);
+            } else {
+              it.printf(268, 0, id(font_bebas_160), id(color_green), TextAlign::CENTER_HORIZONTAL, "%.0f W", pwr);
             }
-          // Draw the graph
-          it.graph(1, 160, id(dsmr_power_graph), color_teal_blue);
+          }
+
+          it.graph(1, 160, id(dsmr_power_graph), id(color_teal_blue));
+
       - id: page3
         lambda: |-
-          auto white = Color(255, 255, 255);
-          auto test = Color(40, 40, 255);
-          auto purple = Color(102, 0, 204);
-          it.filled_rectangle(0, 0, 535, 20, test);
+          auto header_blue = Color(40, 40, 255);
+          it.filled_rectangle(0, 0, 535, 20, header_blue);
           it.strftime(268, -2, id(font_arial_20), id(color_white), TextAlign::CENTER_HORIZONTAL, "%c", id(esptime).now());
+
           if (id(vcc).has_state()) {
             it.printf(450, -2, id(font_arial_20), id(color_white), "%.2f V", id(vcc).state);
           }
-          it.printf(268, 0, id(font_bebas_160), id(color_blue), TextAlign::CENTER_HORIZONTAL, "%.0f W", id(solar_power).state);
-          
-          // Draw the graph
-          it.graph(1, 160, id(dsmr_power_graph), color_teal_blue);
+
+          if (id(solar_power).has_state()) {
+            it.printf(268, 0, id(font_bebas_160), id(color_blue), TextAlign::CENTER_HORIZONTAL, "%.0f W", id(solar_power).state);
+          }
+
+          it.graph(1, 160, id(dsmr_power_graph), id(color_teal_blue));
