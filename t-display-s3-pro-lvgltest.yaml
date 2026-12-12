@@ -1,5 +1,6 @@
 # ESPHome configuration for LilyGO T-Display S3 Pro
 # Features: LVGL Chart, SY6970 Power Management, Home Assistant Integration
+
 esphome:
   name: t-display-s3-pro-lvgltest
   friendly_name: "T-Display S3 Pro Power Monitor"
@@ -10,8 +11,11 @@ esphome:
     priority: -100
     then:
       - switch.turn_on: display_power
-      - light.turn_on: { id: display_backlight, brightness: 100% }
+      - light.turn_on:
+          id: display_backlight
+          brightness: 100%
       - script.execute: setup_chart
+      - script.execute: update_battery_ui
 
 esp32:
   board: esp32-s3-devkitc-1
@@ -36,9 +40,6 @@ psram:
   speed: 80MHz
 
 logger:
-
-debug:
-  update_interval: 5s
 
 spi:
   id: spi_bus
@@ -95,15 +96,27 @@ font:
     id: font_axis
     size: 12
     bpp: 4
-    glyphs: "12345kW"
+    glyphs: "012345-kW"
 
 globals:
-  - { id: battery_percent, type: float, initial_value: '0.0' }
-  - { id: chart_obj, type: lv_obj_t*, initial_value: 'nullptr' }
-  - { id: chart_main, type: lv_chart_series_t*, initial_value: 'nullptr' }
-  - { id: chart_solar, type: lv_chart_series_t*, initial_value: 'nullptr' }
-  - { id: last_main_power, type: float, initial_value: '0.0' }
-  - { id: last_solar_power, type: float, initial_value: '0.0' }
+  - id: battery_percent
+    type: float
+    initial_value: '0.0'
+  - id: chart_obj
+    type: lv_obj_t*
+    initial_value: 'nullptr'
+  - id: chart_main
+    type: lv_chart_series_t*
+    initial_value: 'nullptr'
+  - id: chart_solar
+    type: lv_chart_series_t*
+    initial_value: 'nullptr'
+  - id: last_main_power
+    type: float
+    initial_value: 'NAN'
+  - id: last_solar_power
+    type: float
+    initial_value: 'NAN'
 
 lvgl:
   displays:
@@ -119,60 +132,122 @@ lvgl:
       bg_color: 0x000000
       scrollable: false
       widgets:
+        # Flex top bar (480x34)
         - obj:
+            id: top_bar
             width: 100%
             height: 34
-            bg_color: 0x4A90FF
-            border_width: 0
-            outline_width: 0
             align: TOP_MID
+            bg_color: 0x161B22
+            bg_opa: COVER
+            radius: 0
+            border_width: 1
+            border_side: [BOTTOM]
+            border_color: 0x30363D
+            outline_width: 0
+            pad_left: 10
+            pad_right: 10
+            pad_top: 0
+            pad_bottom: 0
             clickable: false
+            scrollable: false
+            layout:
+              type: FLEX
+              flex_flow: ROW
+              flex_align_main: SPACE_BETWEEN
+              flex_align_cross: CENTER
             widgets:
               - label:
                   id: time_p1
                   text: "--:--:--"
                   text_font: montserrat_22
-                  align: LEFT_MID
-                  x: 10
-              - label: { id: batt_v_p1, text: "--.-V", text_font: montserrat_22, align: RIGHT_MID, x: -125 }
-              - label: { id: batt_pct_p1, text: "--%", text_font: montserrat_22, align: RIGHT_MID, x: -55 }
-              - label: { id: batt_icon_p1, text: "", text_font: montserrat_22, align: RIGHT_MID, x: -25 }
-              - label: { id: batt_charging_icon, text: "", text_font: montserrat_22, align: RIGHT_MID, x: -5 }
+                  text_color: 0xF0F6FC
+              - obj:
+                  width: SIZE_CONTENT
+                  height: 100%
+                  bg_opa: TRANSP
+                  border_width: 0
+                  outline_width: 0
+                  pad_left: 0
+                  pad_right: 0
+                  pad_top: 0
+                  pad_bottom: 0
+                  clickable: false
+                  scrollable: false
+                  layout:
+                    type: FLEX
+                    flex_flow: ROW
+                    flex_align_main: END
+                    flex_align_cross: CENTER
+                    pad_column: 8
+                  widgets:
+                    - label:
+                        id: batt_v_p1
+                        text: "--.--V"
+                        text_font: montserrat_18
+                        text_color: 0x8B949E
+                    - label:
+                        id: batt_pct_p1
+                        text: "--%"
+                        text_font: montserrat_20
+                        text_color: 0xF0F6FC
+                    - label:
+                        id: batt_icon_p1
+                        text: ""
+                        text_font: montserrat_22
+                        text_color: 0xF0F6FC
+                    - label:
+                        id: batt_charging_icon
+                        text: ""
+                        text_font: montserrat_20
+                        text_color: 0x38BDF8
+                        hidden: true
+
+        # Chart container: y=36 + height=184 = 220px (fits inside 222px display height)
+        # Range -1000..5000W with 7 div lines => 1kW per 30.5px step
+        - obj:
+            id: chart_container
+            width: 185
+            height: 184
+            x: 0
+            y: 36
+            bg_color: 0x000000
+            bg_opa: COVER
+            radius: 0
+            border_width: 0
+            outline_width: 0
+            pad_all: 0
+            clickable: false
+            scrollable: false
+            widgets:
+              - label: { text: "5kW", text_font: font_axis, text_color: 0xFFFFFF, x: 2, y: 1 }
+              - label: { text: "4kW", text_font: font_axis, text_color: 0xFFFFFF, x: 2, y: 24 }
+              - label: { text: "3kW", text_font: font_axis, text_color: 0xFFFFFF, x: 2, y: 54 }
+              - label: { text: "2kW", text_font: font_axis, text_color: 0xFFFFFF, x: 2, y: 85 }
+              - label: { text: "1kW", text_font: font_axis, text_color: 0xFFFFFF, x: 2, y: 115 }
+              - label: { text: "0kW", text_font: font_axis, text_color: 0xFFFFFF, x: 2, y: 146 }
+
+        # Large power readouts (right side)
         - label:
             id: main_pwr_p1
             text: "---W"
             text_font: font_power
             align: TOP_RIGHT
             x: -10
-            y: 20
+            y: 34
             text_align: RIGHT
+            text_color: 0x8B949E
             clickable: false
-        - obj:
-            id: chart_container
-            width: 185
-            height: 194
-            x: 0
-            y: 39
-            bg_color: 0x000000
-            bg_opa: COVER
-            border_width: 0
-            outline_width: 0
-            clickable: false
-            widgets:
-              - { label: { text: "5kW", text_font: font_axis, text_color: 0xFFFFFF, x: 2, y: -8 } }
-              - { label: { text: "4kW", text_font: font_axis, text_color: 0xFFFFFF, x: 2, y: 24 } }
-              - { label: { text: "3kW", text_font: font_axis, text_color: 0xFFFFFF, x: 2, y: 58 } }
-              - { label: { text: "2kW", text_font: font_axis, text_color: 0xFFFFFF, x: 2, y: 92 } }
-              - { label: { text: "1kW", text_font: font_axis, text_color: 0xFFFFFF, x: 2, y: 126 } }
+
         - label:
             id: solar_pwr_p1
             text: "---W"
             text_font: font_power
             align: TOP_RIGHT
             x: -10
-            y: 110
+            y: 122
             text_align: RIGHT
-            text_color: 0xff9900
+            text_color: 0xFF9900
             clickable: false
 
 script:
@@ -186,11 +261,12 @@ script:
             lv_obj_set_size(chart, lv_pct(100), lv_pct(100));
             lv_obj_center(chart);
             lv_obj_set_style_pad_all(chart, 0, LV_PART_MAIN);
+            lv_obj_set_style_radius(chart, 0, LV_PART_MAIN);
             lv_chart_set_type(chart, LV_CHART_TYPE_LINE);
             lv_chart_set_point_count(chart, 185);
             id(chart_main) = lv_chart_add_series(chart, lv_color_hex(0xF44336), LV_CHART_AXIS_PRIMARY_Y);
             id(chart_solar) = lv_chart_add_series(chart, lv_color_hex(0x4CAF50), LV_CHART_AXIS_PRIMARY_Y);
-            lv_chart_set_range(chart, LV_CHART_AXIS_PRIMARY_Y, -500, 5000);
+            lv_chart_set_range(chart, LV_CHART_AXIS_PRIMARY_Y, -1000, 5000);
             lv_chart_set_update_mode(chart, LV_CHART_UPDATE_MODE_SHIFT);
             lv_obj_set_style_bg_color(chart, lv_color_hex(0x000000), LV_PART_MAIN);
             lv_obj_set_style_bg_opa(chart, LV_OPA_COVER, LV_PART_MAIN);
@@ -198,41 +274,148 @@ script:
             lv_obj_set_style_outline_width(chart, 0, LV_PART_MAIN);
             lv_obj_clear_flag(chart, LV_OBJ_FLAG_SCROLLABLE);
             lv_obj_clear_flag(chart, LV_OBJ_FLAG_CLICKABLE);
-            lv_chart_set_div_line_count(chart, 12, 0);
+            lv_chart_set_div_line_count(chart, 7, 0);
             lv_obj_set_style_size(chart, 0, 0, LV_PART_INDICATOR);
             lv_obj_set_style_line_color(chart, lv_color_hex(0x303030), LV_PART_MAIN);
             lv_obj_set_style_line_opa(chart, LV_OPA_60, LV_PART_MAIN);
           }
 
+  - id: update_battery_ui
+    then:
+      - lambda: |-
+          if (!id(batt_v_p1) || !id(batt_pct_p1) || !id(batt_icon_p1) || !id(batt_charging_icon)) return;
+
+          float v = id(battery_voltage).state;
+          bool vbus = id(vbus_connected).state;
+          bool chg  = id(charging_status).state;
+          bool done = id(charge_done).state;
+          float i_ma = std::isnan(id(charge_current).state) ? 0.0f : id(charge_current).state;
+
+          if (std::isnan(v) || v < 2.5f) {
+            lv_label_set_text(id(batt_v_p1), "NO BAT");
+            lv_label_set_text(id(batt_pct_p1), "--%");
+            lv_label_set_text(id(batt_icon_p1), LV_SYMBOL_BATTERY_EMPTY);
+            lv_obj_set_style_text_color(id(batt_icon_p1), lv_color_hex(0xF85149), LV_PART_MAIN);
+            lv_obj_add_flag(id(batt_charging_icon), LV_OBJ_FLAG_HIDDEN);
+            return;
+          }
+
+          // Piecewise-linear loaded LiPo SoC curve (~200-250mA continuous board load).
+          // Tune breakpoints from a logged full discharge cycle in Home Assistant.
+          static const float lut_v[] = { 3.30f, 3.48f, 3.58f, 3.65f, 3.71f, 3.77f, 3.84f, 3.92f, 4.02f, 4.12f };
+          static const float lut_p[] = {  0.0f,  5.0f, 15.0f, 30.0f, 45.0f, 60.0f, 75.0f, 85.0f, 94.0f, 100.0f };
+          const int n = sizeof(lut_v) / sizeof(lut_v[0]);
+
+          // Subtract IR voltage rise during charging (~0.20 ohm starting estimate)
+          float v_comp = v;
+          if (chg && i_ma > 0.0f) {
+            v_comp = v - (i_ma / 1000.0f) * 0.20f;
+          }
+
+          float pct = 0.0f;
+          if (vbus && done) {
+            pct = 100.0f;
+          } else if (v_comp <= lut_v[0]) {
+            pct = 0.0f;
+          } else if (v_comp >= lut_v[n - 1]) {
+            pct = 100.0f;
+          } else {
+            for (int i = 0; i < n - 1; i++) {
+              if (v_comp >= lut_v[i] && v_comp <= lut_v[i + 1]) {
+                float frac = (v_comp - lut_v[i]) / (lut_v[i + 1] - lut_v[i]);
+                pct = lut_p[i] + frac * (lut_p[i + 1] - lut_p[i]);
+                break;
+              }
+            }
+          }
+
+          // Cap at 99% during CV taper until SY6970 flags charge_done
+          if (chg && !done && pct > 99.0f) pct = 99.0f;
+
+          id(battery_percent) = pct;
+
+          if (chg && i_ma > 5.0f) {
+            lv_label_set_text(id(batt_v_p1), str_sprintf("%.2fV %+.0fmA", v, i_ma).c_str());
+          } else {
+            lv_label_set_text(id(batt_v_p1), str_sprintf("%.2fV", v).c_str());
+          }
+          lv_label_set_text(id(batt_pct_p1), str_sprintf("%.0f%%", pct).c_str());
+
+          const char* batt_icon =
+            (pct < 15.0f) ? LV_SYMBOL_BATTERY_EMPTY :
+            (pct < 35.0f) ? LV_SYMBOL_BATTERY_1 :
+            (pct < 60.0f) ? LV_SYMBOL_BATTERY_2 :
+            (pct < 85.0f) ? LV_SYMBOL_BATTERY_3 :
+                            LV_SYMBOL_BATTERY_FULL;
+
+          lv_color_t batt_col =
+            (vbus && done) ? lv_color_hex(0x3FB950) :
+            (pct < 15.0f)  ? lv_color_hex(0xF85149) :
+            (pct < 35.0f)  ? lv_color_hex(0xD29922) :
+                             lv_color_hex(0x3FB950);
+
+          lv_label_set_text(id(batt_icon_p1), batt_icon);
+          lv_obj_set_style_text_color(id(batt_icon_p1), batt_col, LV_PART_MAIN);
+
+          if (chg) {
+            lv_label_set_text(id(batt_charging_icon), LV_SYMBOL_CHARGE);
+            lv_obj_set_style_text_color(id(batt_charging_icon), lv_color_hex(0x38BDF8), LV_PART_MAIN);
+            lv_obj_clear_flag(id(batt_charging_icon), LV_OBJ_FLAG_HIDDEN);
+          } else if (vbus) {
+            lv_label_set_text(id(batt_charging_icon), LV_SYMBOL_USB);
+            lv_obj_set_style_text_color(id(batt_charging_icon), lv_color_hex(0x8B949E), LV_PART_MAIN);
+            lv_obj_clear_flag(id(batt_charging_icon), LV_OBJ_FLAG_HIDDEN);
+          } else {
+            lv_obj_add_flag(id(batt_charging_icon), LV_OBJ_FLAG_HIDDEN);
+          }
+
 sy6970:
   id: sy6970_hub
   i2c_id: i2c_bus
-  update_interval: 1s
+  enable_adc: true
+  charge_current: 448          # Safe ~0.95C cap for stock 470mAh LiPo; raise for larger cells
+  update_interval: 5s
 
 binary_sensor:
   - platform: gpio
-    pin: { number: 14, mode: INPUT_PULLUP, inverted: true }
+    pin:
+      number: 14
+      mode: INPUT_PULLUP
+      inverted: true
     name: "PMU Interrupt"
     on_state:
       then:
         - component.update: sy6970_hub
+
   - platform: sy6970
     sy6970_id: sy6970_hub
-    charging: { id: charging_status }
-    vbus_connected: { id: vbus_connected }
+    charging:
+      id: charging_status
+      on_state:
+        - script.execute: update_battery_ui
+    vbus_connected:
+      id: vbus_connected
+      on_state:
+        - script.execute: update_battery_ui
+    charge_done:
+      id: charge_done
+      on_state:
+        - script.execute: update_battery_ui
 
 interval:
   - interval: 1s
     then:
       - lambda: |-
           if (id(chart_obj)) {
-            lv_chart_set_next_value(id(chart_obj), id(chart_main), (lv_coord_t)id(last_main_power));
-            lv_chart_set_next_value(id(chart_obj), id(chart_solar), (lv_coord_t)id(last_solar_power));
-            lv_chart_refresh(id(chart_obj));
+            lv_coord_t main_val = std::isnan(id(last_main_power))
+              ? LV_CHART_POINT_NONE
+              : (lv_coord_t)lroundf(id(last_main_power));
+            lv_coord_t solar_val = std::isnan(id(last_solar_power))
+              ? LV_CHART_POINT_NONE
+              : (lv_coord_t)lroundf(id(last_solar_power));
+            lv_chart_set_next_value(id(chart_obj), id(chart_main), main_val);
+            lv_chart_set_next_value(id(chart_obj), id(chart_solar), solar_val);
           }
-  - interval: 5s
-    then:
-      - component.update: sy6970_hub
 
 time:
   - platform: homeassistant
@@ -240,42 +423,55 @@ time:
     on_time:
       - seconds: /1
         then:
-          - lvgl.label.update: { id: time_p1, text: !lambda 'return id(esptime).now().strftime("%H:%M:%S");' }
+          - lvgl.label.update:
+              id: time_p1
+              text: !lambda |-
+                auto t = id(esptime).now();
+                return t.is_valid() ? t.strftime("%H:%M:%S") : std::string("--:--:--");
 
 sensor:
   - platform: sy6970
+    sy6970_id: sy6970_hub
     battery_voltage:
       id: battery_voltage
+      name: "Battery Voltage"
+      filters:
+        - sliding_window_moving_average:
+            window_size: 6
+            send_every: 1
+            send_first_at: 1
       on_value:
-        - lambda: |-
-            float v = x;
-            if (!isnan(v) && v > 2.0) {
-              float pct = std::clamp((v - 3.2f) / 1.0f * 100.0f, 0.0f, 100.0f);
-              id(battery_percent) = pct;
-              lv_label_set_text(id(batt_v_p1), str_sprintf("%.2fV", v).c_str());
-              lv_label_set_text(id(batt_pct_p1), str_sprintf("%.0f%%", pct).c_str());
-              lv_label_set_text(id(batt_charging_icon), id(charging_status).state ? LV_SYMBOL_CHARGE : "");
-              const char* icon = id(vbus_connected).state ? LV_SYMBOL_CHARGE : (pct < 20 ? LV_SYMBOL_BATTERY_EMPTY : (pct < 40 ? LV_SYMBOL_BATTERY_1 : (pct < 60 ? LV_SYMBOL_BATTERY_2 : (pct < 80 ? LV_SYMBOL_BATTERY_3 : LV_SYMBOL_BATTERY_FULL))));
-              lv_label_set_text(id(batt_icon_p1), icon);
-            }
+        - script.execute: update_battery_ui
     system_voltage:
-      name: System Voltage
+      name: "System Voltage"
     vbus_voltage:
-      name: Vbus Voltage
+      name: "Vbus Voltage"
     charge_current:
-      name: Charge Current
+      id: charge_current
+      name: "Charge Current"
+      on_value:
+        - script.execute: update_battery_ui
+
   - platform: homeassistant
     id: solar_power
     entity_id: sensor.dds238_2_solar_power
     on_value:
-      - lvgl.label.update: { id: solar_pwr_p1, text: !lambda 'return str_sprintf("%.0fW", x);' }
+      - lvgl.label.update:
+          id: solar_pwr_p1
+          text: !lambda 'return std::isnan(x) ? std::string("---W") : str_sprintf("%.0fW", x);'
       - lambda: 'id(last_solar_power) = x;'
+
   - platform: homeassistant
     id: main_power
     entity_id: sensor.p1_meter_power_2
     on_value:
-      - lvgl.label.update: { id: main_pwr_p1, text: !lambda 'return str_sprintf("%.0fW", x);' }
+      - lvgl.label.update:
+          id: main_pwr_p1
+          text: !lambda 'return std::isnan(x) ? std::string("---W") : str_sprintf("%.0fW", x);'
       - lambda: |-
-          lv_color_t c = (x < 0) ? lv_color_hex(0x2196F3) : (x <= 750) ? lv_color_hex(0x4CAF50) : lv_color_hex(0xF44336);
+          lv_color_t c = std::isnan(x) ? lv_color_hex(0x8B949E)
+            : (x < 0)                  ? lv_color_hex(0x2196F3)
+            : (x <= 750)               ? lv_color_hex(0x4CAF50)
+                                       : lv_color_hex(0xF44336);
           lv_obj_set_style_text_color(id(main_pwr_p1), c, LV_PART_MAIN);
           id(last_main_power) = x;
