@@ -2,10 +2,10 @@ substitutions:
   device_name: tongou-din25a-01
   friendly_name: Tongou DIN25A - 01
   # Replace with the 4 values extracted from this unit's flash dump (0x001d5000 / 0x001d9000)
-  voltage_ref: "15919"
-  current_ref: "126540"
-  power_ref: "313.7"
-  energy_ref: "2692"
+  voltage_ref: 15860
+  current_ref: 124330
+  power_ref: 307.0
+  energy_ref: 2635
 
 esphome:
   name: ${device_name}
