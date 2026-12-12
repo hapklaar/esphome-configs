@@ -1,0 +1,146 @@
+substitutions:
+  device_name: tongou-din25a-02
+  friendly_name: Tongou DIN25A - 02
+  # Replace with the 4 values extracted from this unit's flash dump (0x001d5000 / 0x001d9000)
+  voltage_ref: "15919"
+  current_ref: "126540"
+  power_ref: "313.7"
+  energy_ref: "2692"
+
+esphome:
+  name: ${device_name}
+  friendly_name: ${friendly_name}
+
+bk72xx:
+  board: t1-u
+
+logger:
+  baud_rate: 0  # Required: UART1 is shared with the BL0942
+
+api:
+  encryption:
+    key: !secret api_secret
+
+ota:
+  - platform: esphome
+    encryption:
+#      allow_plaintext_upload: true
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  ap:
+    ssid: "${device_name}-fallback"
+    password: xxxxxxxxxx
+
+captive_portal:
+
+uart:
+  id: uart_bl0942
+  tx_pin: TX1
+  rx_pin: RX1
+  baud_rate: 4800
+  stop_bits: 1
+
+status_led:
+  pin:
+    number: P15
+    inverted: false
+
+output:
+  - platform: gpio
+    id: power_led
+    pin:
+      number: P9
+      inverted: true
+
+switch:
+  - platform: hbridge
+    id: relay
+    name: "Relay"
+    on_pin: P24
+    off_pin: P26
+    pulse_length: 100ms
+    wait_time: 50ms
+    restore_mode: RESTORE_DEFAULT_ON
+    on_turn_on:
+      - output.turn_on: power_led
+    on_turn_off:
+      - output.turn_off: power_led
+
+binary_sensor:
+  - platform: gpio
+    id: physical_button
+    pin:
+      number: P17
+      mode:
+        input: true
+        pullup: true
+      inverted: true
+    filters:
+      - delayed_off: 10ms
+    on_press:
+      - switch.toggle: relay
+
+button:
+  - platform: restart
+    name: "Restart"
+    entity_category: diagnostic
+  - platform: safe_mode
+    name: "Restart (Safe Mode)"
+    entity_category: diagnostic
+
+sensor:
+  - platform: bl0942
+    uart_id: uart_bl0942
+    line_frequency: 50Hz
+    update_interval: 1s
+    voltage_reference: ${voltage_ref}
+    current_reference: ${current_ref}
+    power_reference: ${power_ref}
+    energy_reference: ${energy_ref}
+    voltage:
+      name: "Voltage"
+      accuracy_decimals: 1
+    current:
+      name: "Current"
+      accuracy_decimals: 2
+    power:
+      name: "Power"
+      accuracy_decimals: 1
+      # Uncomment if Power reads negative due to wiring orientation:
+      filters:
+       - multiply: -1
+    energy:
+      name: "Energy"
+      accuracy_decimals: 3
+    frequency:
+      name: "Frequency"
+      accuracy_decimals: 2
+      entity_category: diagnostic
+
+  - platform: wifi_signal
+    name: "Wi-Fi Signal"
+    update_interval: 60s
+    entity_category: diagnostic
+
+  - platform: uptime
+    name: "Uptime"
+    update_interval: 60s
+    entity_category: diagnostic
+
+text_sensor:
+  - platform: wifi_info
+    ip_address:
+      name: "IP Address"
+      entity_category: diagnostic
+    ssid:
+      name: "Connected SSID"
+      entity_category: diagnostic
+    bssid:
+      name: "Connected BSSID"
+      entity_category: diagnostic
+
+  - platform: version
+    name: "ESPHome Version"
+    entity_category: diagnostic
