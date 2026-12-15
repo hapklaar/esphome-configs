@@ -539,3 +539,48 @@ sensor:
                                        : lv_color_hex(0xF44336);
           lv_obj_set_style_text_color(id(main_pwr_p1), c, LV_PART_MAIN);
           id(last_main_power) = x;
+
+button:
+  - platform: template
+    name: "Dump SY6970 Registers"
+    on_press:
+      - lambda: |-
+          uint8_t single[21] = {0};
+          uint8_t burst[21] = {0};
+
+          // 1. Read each register individually (0x00..0x14)
+          for (uint8_t reg = 0; reg <= 0x14; reg++) {
+            uint8_t val = 0;
+            if (id(sy6970_hub).read_register(reg, &val, 1) == esphome::i2c::ERROR_OK) {
+              single[reg] = val;
+            } else {
+              ESP_LOGW("sy6970_dump", "Single read failed at 0x%02X", reg);
+            }
+          }
+
+          // 2. Single 21-byte burst read starting at 0x00
+          bool burst_ok = (id(sy6970_hub).read_register(0x00, burst, 21) == esphome::i2c::ERROR_OK);
+          if (!burst_ok) {
+            ESP_LOGW("sy6970_dump", "Burst read (0x00..0x14) failed");
+          }
+
+          // 3. Log all 21 registers and flag any single vs. burst discrepancy
+          for (uint8_t reg = 0; reg <= 0x14; reg++) {
+            if (burst_ok && single[reg] != burst[reg]) {
+              ESP_LOGW("sy6970_dump", "REG 0x%02X: single=0x%02X  burst=0x%02X  <-- MISMATCH", reg, single[reg], burst[reg]);
+            } else {
+              ESP_LOGI("sy6970_dump", "REG 0x%02X: single=0x%02X  burst=0x%02X", reg, single[reg], burst[reg]);
+            }
+          }
+
+          // 4. Decode ADC and config registers from single-byte reads
+          uint16_t batv_mv = 2304 + (single[0x0E] & 0x7F) * 20;
+          uint16_t sysv_mv = 2304 + (single[0x0F] & 0x7F) * 20;
+          uint16_t vbus_mv = 2600 + (single[0x11] & 0x7F) * 100;
+          uint16_t ichg_ma = (single[0x12] & 0x7F) * 50;
+          uint16_t vreg_mv = 3840 + ((single[0x06] >> 2) & 0x3F) * 16;
+          uint8_t pn = (single[0x14] >> 3) & 0x07;
+          uint8_t rev = single[0x14] & 0x03;
+
+          ESP_LOGI("sy6970_dump", "Decoded: BATV=%umV (0x%02X) SYSV=%umV (0x%02X) VBUS=%umV ICHG=%umA VREG=%umV PN=%u REV=%u",
+                   batv_mv, single[0x0E], sysv_mv, single[0x0F], vbus_mv, ichg_ma, vreg_mv, pn, rev);
