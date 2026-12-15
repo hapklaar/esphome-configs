@@ -1,5 +1,5 @@
 # ESPHome configuration for LilyGO T-Display S3 Pro
-# Features: LVGL Chart, SY6970 80% Charge Limit, Encrypted OTA, Home Assistant Integration
+# Features: LVGL Chart, SY6970 80% Charge Limit, Sag-Compensated EMA SoC, Encrypted OTA
 
 esphome:
   name: t-display-s3-pro-lvgltest
@@ -119,6 +119,15 @@ globals:
   - id: battery_percent
     type: float
     initial_value: '0.0'
+  - id: batt_v_ocv_ema
+    type: float
+    initial_value: 'NAN'
+  - id: power_transition_ms
+    type: uint32_t
+    initial_value: '0'
+  - id: last_ema_ms
+    type: uint32_t
+    initial_value: '0'
   - id: chart_obj
     type: lv_obj_t*
     initial_value: 'nullptr'
@@ -297,6 +306,14 @@ script:
             lv_obj_set_style_line_opa(chart, LV_OPA_60, LV_PART_MAIN);
           }
 
+  - id: on_power_state_change
+    mode: restart
+    then:
+      - lambda: 'id(power_transition_ms) = millis();'
+      - script.execute: update_battery_ui
+      - delay: 2s
+      - component.update: sy6970_hub
+
   - id: update_battery_ui
     then:
       - lambda: |-
@@ -310,6 +327,7 @@ script:
           float i_ma = std::isnan(id(charge_current).state) ? 0.0f : id(charge_current).state;
 
           if (std::isnan(v) || v < 2.5f) {
+            id(batt_v_ocv_ema) = NAN;
             lv_label_set_text(id(batt_v_p1), "NO BAT");
             lv_label_set_text(id(batt_pct_p1), "--%");
             lv_label_set_text(id(batt_icon_p1), LV_SYMBOL_BATTERY_EMPTY);
@@ -318,29 +336,48 @@ script:
             return;
           }
 
-          // OCV-referenced LiPo SoC curve (4.00V = 80%, 4.18V = 100%).
-          // No USB-idle subtraction, preventing upward jumps when disconnecting USB.
+          // OCV-referenced LiPo SoC curve (4.00V = 80%, 4.18V = 100%)
           static const float lut_v[] = { 3.30f, 3.52f, 3.64f, 3.70f, 3.74f, 3.77f, 3.80f, 3.85f, 3.92f, 4.00f, 4.10f, 4.18f };
           static const float lut_p[] = {  0.0f,  5.0f, 10.0f, 20.0f, 30.0f, 40.0f, 50.0f, 60.0f, 70.0f, 80.0f, 92.0f, 100.0f };
           const int n = sizeof(lut_v) / sizeof(lut_v[0]);
 
-          // Subtract IR voltage rise only while actively charging
+          // Estimate resting OCV from live terminal voltage:
+          // - On battery: add measured 0.14V load sag (4.06V idle vs 3.92V under load)
+          // - Actively charging: subtract IR voltage rise (~0.15 ohm)
+          // - On USB idle: already resting OCV
           float v_comp = v;
-          if (chg && i_ma > 0.0f) {
+          if (!vbus) {
+            v_comp = v + 0.14f;
+          } else if (chg && i_ma > 0.0f) {
             v_comp = v - (i_ma / 1000.0f) * 0.15f;
           }
+
+          // Hold EMA for 2s across USB/charge transitions while the 1s SY6970 ADC settles;
+          // 1s debounce prevents double-weighting when battery_voltage & charge_current fire together
+          uint32_t now_ms = millis();
+          bool settling = (id(power_transition_ms) != 0) && ((now_ms - id(power_transition_ms)) < 2000);
+          bool can_step = (id(last_ema_ms) == 0) || ((now_ms - id(last_ema_ms)) >= 1000);
+
+          if (std::isnan(id(batt_v_ocv_ema))) {
+            id(batt_v_ocv_ema) = v_comp;
+            id(last_ema_ms) = now_ms;
+          } else if (!settling && can_step) {
+            id(batt_v_ocv_ema) = id(batt_v_ocv_ema) * 0.65f + v_comp * 0.35f;
+            id(last_ema_ms) = now_ms;
+          }
+          float v_ocv = id(batt_v_ocv_ema);
 
           float pct = 0.0f;
           if (vbus && done && !limit_80) {
             pct = 100.0f;
-          } else if (v_comp <= lut_v[0]) {
+          } else if (v_ocv <= lut_v[0]) {
             pct = 0.0f;
-          } else if (v_comp >= lut_v[n - 1]) {
+          } else if (v_ocv >= lut_v[n - 1]) {
             pct = 100.0f;
           } else {
             for (int i = 0; i < n - 1; i++) {
-              if (v_comp >= lut_v[i] && v_comp <= lut_v[i + 1]) {
-                float frac = (v_comp - lut_v[i]) / (lut_v[i + 1] - lut_v[i]);
+              if (v_ocv >= lut_v[i] && v_ocv <= lut_v[i + 1]) {
+                float frac = (v_ocv - lut_v[i]) / (lut_v[i + 1] - lut_v[i]);
                 pct = lut_p[i] + frac * (lut_p[i + 1] - lut_p[i]);
                 break;
               }
@@ -394,7 +431,7 @@ sy6970:
   i2c_id: i2c_bus
   enable_adc: true
   charge_voltage: 4000          # 4.000V = ~80% SoC (3936 for ~70%, 4032 for ~85%)
-  charge_current: 448           # Safe ~0.95C cap for stock 470mAh LiPo; raise for larger cells
+  charge_current: 192           # LilyGO recommends <200mA for stock 470mAh LiPo
   i2c_watchdog_timeout: 40S     # Use DISABLED if you want the cap to persist across hangs/deep sleep
   update_interval: 5s
 
@@ -414,15 +451,25 @@ binary_sensor:
     charging:
       id: charging_status
       on_state:
-        - script.execute: update_battery_ui
+        - script.execute: on_power_state_change
     vbus_connected:
       id: vbus_connected
       on_state:
-        - script.execute: update_battery_ui
+        - script.execute: on_power_state_change
     charge_done:
       id: charge_done
       on_state:
         - script.execute: update_battery_ui
+
+text_sensor:
+  - platform: sy6970
+    sy6970_id: sy6970_hub
+    bus_status:
+      name: "USB Bus Status"
+    charge_status:
+      name: "Charge Status"
+    ntc_status:
+      name: "Battery NTC Status"
 
 interval:
   - interval: 1s
@@ -457,11 +504,6 @@ sensor:
     battery_voltage:
       id: battery_voltage
       name: "Battery Voltage"
-      filters:
-        - sliding_window_moving_average:
-            window_size: 4
-            send_every: 1
-            send_first_at: 1
       on_value:
         - script.execute: update_battery_ui
     system_voltage:
