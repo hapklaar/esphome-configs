@@ -349,7 +349,7 @@ script:
           if (!vbus) {
             v_comp = v + 0.14f;
           } else if (chg && i_ma > 0.0f) {
-            v_comp = v - (i_ma / 1000.0f) * 0.15f;
+            v_comp = v - (i_ma / 1000.0f) * 0.73f;
           }
 
           // Hold EMA for 2s across USB/charge transitions while the 1s SY6970 ADC settles;
