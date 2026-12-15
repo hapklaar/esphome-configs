@@ -1,5 +1,5 @@
 # ESPHome configuration for LilyGO T-Display S3 Pro
-# Features: LVGL Chart, SY6970 Power Management, Home Assistant Integration
+# Features: LVGL Chart, SY6970 80% Charge Limit, Home Assistant Integration
 
 esphome:
   name: t-display-s3-pro-lvgltest
@@ -14,6 +14,9 @@ esphome:
       - light.turn_on:
           id: display_backlight
           brightness: 100%
+      # Enforce restored switch state after sy6970::setup() finishes
+      - lambda: |-
+          id(sy6970_hub).set_charge_target_voltage(id(battery_80_limit).state ? 4000 : 4208);
       - script.execute: setup_chart
       - script.execute: update_battery_ui
 
@@ -71,6 +74,20 @@ switch:
     pin: 15
     id: display_power
     restore_mode: ALWAYS_ON
+
+  - platform: template
+    id: battery_80_limit
+    name: "Battery 80% Charge Limit"
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+    turn_on_action:
+      - lambda: 'id(sy6970_hub).set_charge_target_voltage(4000);'
+      - component.update: sy6970_hub
+      - script.execute: update_battery_ui
+    turn_off_action:
+      - lambda: 'id(sy6970_hub).set_charge_target_voltage(4208);'
+      - component.update: sy6970_hub
+      - script.execute: update_battery_ui
 
 display:
   - platform: mipi_spi
@@ -289,6 +306,7 @@ script:
           bool vbus = id(vbus_connected).state;
           bool chg  = id(charging_status).state;
           bool done = id(charge_done).state;
+          bool limit_80 = id(battery_80_limit).state;
           float i_ma = std::isnan(id(charge_current).state) ? 0.0f : id(charge_current).state;
 
           if (std::isnan(v) || v < 2.5f) {
@@ -306,14 +324,18 @@ script:
           static const float lut_p[] = {  0.0f,  5.0f, 15.0f, 30.0f, 45.0f, 60.0f, 75.0f, 85.0f, 94.0f, 100.0f };
           const int n = sizeof(lut_v) / sizeof(lut_v[0]);
 
-          // Subtract IR voltage rise during charging (~0.20 ohm starting estimate)
+          // Convert measured voltage to equivalent loaded voltage for the discharge LUT:
+          // - Charging: subtract IR rise from charge current (~0.20 ohm starting estimate)
+          // - USB idle (Power Path supplying system, 0mA battery current): subtract ~0.12V OCV offset
           float v_comp = v;
           if (chg && i_ma > 0.0f) {
             v_comp = v - (i_ma / 1000.0f) * 0.20f;
+          } else if (vbus && !chg) {
+            v_comp = v - 0.12f;
           }
 
           float pct = 0.0f;
-          if (vbus && done) {
+          if (vbus && done && !limit_80) {
             pct = 100.0f;
           } else if (v_comp <= lut_v[0]) {
             pct = 0.0f;
@@ -329,8 +351,10 @@ script:
             }
           }
 
-          // Cap at 99% during CV taper until SY6970 flags charge_done
-          if (chg && !done && pct > 99.0f) pct = 99.0f;
+          if (chg && !done) {
+            float cap = limit_80 ? 80.0f : 99.0f;
+            if (pct > cap) pct = cap;
+          }
 
           id(battery_percent) = pct;
 
@@ -373,7 +397,9 @@ sy6970:
   id: sy6970_hub
   i2c_id: i2c_bus
   enable_adc: true
-  charge_current: 448          # Safe ~0.95C cap for stock 470mAh LiPo; raise for larger cells
+  charge_voltage: 4000          # 4.000V = ~80% SoC (3936 for ~70%, 4032 for ~85%)
+  charge_current: 448           # Safe ~0.95C cap for stock 470mAh LiPo; raise for larger cells
+  i2c_watchdog_timeout: 40S     # Use DISABLED if you want the cap to persist across hangs/deep sleep
   update_interval: 5s
 
 binary_sensor:
