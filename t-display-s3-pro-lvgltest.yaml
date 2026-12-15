@@ -13,9 +13,11 @@ esphome:
       - light.turn_on:
           id: display_backlight
           brightness: 100%
-      # Enforce restored switch state after sy6970::setup() finishes
       - lambda: |-
-          id(sy6970_hub).set_charge_target_voltage(id(battery_80_limit).state ? 4000 : 4208);
+          // REG 0x05: IPRECHG = 128mA (bits 7:4 = 0x1), ITERM = 64mA (bits 3:0 = 0x0)
+          uint8_t reg05 = 0x10;
+          id(sy6970_hub).write_register(0x05, &reg05, 1);
+          id(sy6970_hub).set_charge_target_voltage(id(battery_80_limit).state ? 4048 : 4208);
       - script.execute: setup_chart
       - script.execute: update_battery_ui
 
