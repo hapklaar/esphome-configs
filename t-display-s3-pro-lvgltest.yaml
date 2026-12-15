@@ -1,12 +1,11 @@
 # ESPHome configuration for LilyGO T-Display S3 Pro
-# Features: LVGL Chart, SY6970 80% Charge Limit, Home Assistant Integration
+# Features: LVGL Chart, SY6970 80% Charge Limit, Encrypted OTA, Home Assistant Integration
 
 esphome:
   name: t-display-s3-pro-lvgltest
   friendly_name: "T-Display S3 Pro Power Monitor"
-  platformio_options:
-    build_flags: ["-DLV_USE_CHART=1"]
-    board_build.flash_mode: dio
+  build_flags:
+    - "-DLV_USE_CHART=1"
   on_boot:
     priority: -100
     then:
@@ -22,6 +21,7 @@ esphome:
 
 esp32:
   board: esp32-s3-devkitc-1
+  flash_mode: dio
   framework:
     type: esp-idf
 
@@ -289,8 +289,8 @@ script:
             lv_obj_set_style_bg_opa(chart, LV_OPA_COVER, LV_PART_MAIN);
             lv_obj_set_style_border_width(chart, 0, LV_PART_MAIN);
             lv_obj_set_style_outline_width(chart, 0, LV_PART_MAIN);
-            lv_obj_clear_flag(chart, LV_OBJ_FLAG_SCROLLABLE);
-            lv_obj_clear_flag(chart, LV_OBJ_FLAG_CLICKABLE);
+            lv_obj_set_scrollable(chart, false);
+            lv_obj_set_clickable(chart, false);
             lv_chart_set_div_line_count(chart, 7, 0);
             lv_obj_set_style_size(chart, 0, 0, LV_PART_INDICATOR);
             lv_obj_set_style_line_color(chart, lv_color_hex(0x303030), LV_PART_MAIN);
@@ -314,24 +314,20 @@ script:
             lv_label_set_text(id(batt_pct_p1), "--%");
             lv_label_set_text(id(batt_icon_p1), LV_SYMBOL_BATTERY_EMPTY);
             lv_obj_set_style_text_color(id(batt_icon_p1), lv_color_hex(0xF85149), LV_PART_MAIN);
-            lv_obj_add_flag(id(batt_charging_icon), LV_OBJ_FLAG_HIDDEN);
+            lv_obj_set_hidden(id(batt_charging_icon), true);
             return;
           }
 
-          // Piecewise-linear loaded LiPo SoC curve (~200-250mA continuous board load).
-          // Tune breakpoints from a logged full discharge cycle in Home Assistant.
-          static const float lut_v[] = { 3.30f, 3.48f, 3.58f, 3.65f, 3.71f, 3.77f, 3.84f, 3.92f, 4.02f, 4.12f };
-          static const float lut_p[] = {  0.0f,  5.0f, 15.0f, 30.0f, 45.0f, 60.0f, 75.0f, 85.0f, 94.0f, 100.0f };
+          // OCV-referenced LiPo SoC curve (4.00V = 80%, 4.18V = 100%).
+          // No USB-idle subtraction, preventing upward jumps when disconnecting USB.
+          static const float lut_v[] = { 3.30f, 3.52f, 3.64f, 3.70f, 3.74f, 3.77f, 3.80f, 3.85f, 3.92f, 4.00f, 4.10f, 4.18f };
+          static const float lut_p[] = {  0.0f,  5.0f, 10.0f, 20.0f, 30.0f, 40.0f, 50.0f, 60.0f, 70.0f, 80.0f, 92.0f, 100.0f };
           const int n = sizeof(lut_v) / sizeof(lut_v[0]);
 
-          // Convert measured voltage to equivalent loaded voltage for the discharge LUT:
-          // - Charging: subtract IR rise from charge current (~0.20 ohm starting estimate)
-          // - USB idle (Power Path supplying system, 0mA battery current): subtract ~0.12V OCV offset
+          // Subtract IR voltage rise only while actively charging
           float v_comp = v;
           if (chg && i_ma > 0.0f) {
-            v_comp = v - (i_ma / 1000.0f) * 0.20f;
-          } else if (vbus && !chg) {
-            v_comp = v - 0.12f;
+            v_comp = v - (i_ma / 1000.0f) * 0.15f;
           }
 
           float pct = 0.0f;
@@ -384,13 +380,13 @@ script:
           if (chg) {
             lv_label_set_text(id(batt_charging_icon), LV_SYMBOL_CHARGE);
             lv_obj_set_style_text_color(id(batt_charging_icon), lv_color_hex(0x38BDF8), LV_PART_MAIN);
-            lv_obj_clear_flag(id(batt_charging_icon), LV_OBJ_FLAG_HIDDEN);
+            lv_obj_set_hidden(id(batt_charging_icon), false);
           } else if (vbus) {
             lv_label_set_text(id(batt_charging_icon), LV_SYMBOL_USB);
             lv_obj_set_style_text_color(id(batt_charging_icon), lv_color_hex(0x8B949E), LV_PART_MAIN);
-            lv_obj_clear_flag(id(batt_charging_icon), LV_OBJ_FLAG_HIDDEN);
+            lv_obj_set_hidden(id(batt_charging_icon), false);
           } else {
-            lv_obj_add_flag(id(batt_charging_icon), LV_OBJ_FLAG_HIDDEN);
+            lv_obj_set_hidden(id(batt_charging_icon), true);
           }
 
 sy6970:
@@ -463,7 +459,7 @@ sensor:
       name: "Battery Voltage"
       filters:
         - sliding_window_moving_average:
-            window_size: 6
+            window_size: 4
             send_every: 1
             send_first_at: 1
       on_value:
