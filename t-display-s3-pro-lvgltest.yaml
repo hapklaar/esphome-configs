@@ -1,5 +1,5 @@
-# ESPHome configuration for LilyGO T-Display S3 Pro
-# Features: LVGL Chart, SY6970 80% Charge Limit, Sag-Compensated EMA SoC, Encrypted OTA
+# ESPHome configuration for LilyGO T-Display S3 Pro (ESPHome 2026.11.3)
+# Features: LVGL Chart, SY6970 80% Charge Limit (ITERM 64mA), Sag/IR-Compensated EMA SoC, Encrypted OTA
 
 esphome:
   name: t-display-s3-pro-lvgltest
@@ -13,10 +13,12 @@ esphome:
       - light.turn_on:
           id: display_backlight
           brightness: 100%
+      # Runs after sy6970::setup(): set ITERM=64mA (REG 0x05) and enforce restored 80% switch state
       - lambda: |-
-          // REG 0x05: IPRECHG = 128mA (bits 7:4 = 0x1), ITERM = 64mA (bits 3:0 = 0x0)
-          uint8_t reg05 = 0x10;
-          id(sy6970_hub).write_register(0x05, &reg05, 1);
+          uint8_t reg05 = 0x10;  // IPRECHG=128mA (bits 7:4 = 0x1), ITERM=64mA (bits 3:0 = 0x0)
+          if (id(sy6970_hub).write_register(0x05, &reg05, 1) != esphome::i2c::ERROR_OK) {
+            ESP_LOGW("sy6970", "Failed to write REG 0x05 (ITERM=64mA)");
+          }
           id(sy6970_hub).set_charge_target_voltage(id(battery_80_limit).state ? 4048 : 4208);
       - script.execute: setup_chart
       - script.execute: update_battery_ui
@@ -83,7 +85,7 @@ switch:
     optimistic: true
     restore_mode: RESTORE_DEFAULT_ON
     turn_on_action:
-      - lambda: 'id(sy6970_hub).set_charge_target_voltage(4000);'
+      - lambda: 'id(sy6970_hub).set_charge_target_voltage(4048);'
       - component.update: sy6970_hub
       - script.execute: update_battery_ui
     turn_off_action:
@@ -343,9 +345,9 @@ script:
           static const float lut_p[] = {  0.0f,  5.0f, 10.0f, 20.0f, 30.0f, 40.0f, 50.0f, 60.0f, 70.0f, 80.0f, 92.0f, 100.0f };
           const int n = sizeof(lut_v) / sizeof(lut_v[0]);
 
-          // Estimate resting OCV from live terminal voltage:
-          // - On battery: add measured 0.14V load sag (4.06V idle vs 3.92V under load)
-          // - Actively charging: subtract IR voltage rise (~0.15 ohm)
+          // Estimate resting OCV from live terminal voltage using measured bench values:
+          // - On battery: add measured 0.14V load sag
+          // - Actively charging: subtract measured 0.73 ohm IR rise
           // - On USB idle: already resting OCV
           float v_comp = v;
           if (!vbus) {
@@ -432,9 +434,9 @@ sy6970:
   id: sy6970_hub
   i2c_id: i2c_bus
   enable_adc: true
-  charge_voltage: 4000          # 4.000V = ~80% SoC (3936 for ~70%, 4032 for ~85%)
+  charge_voltage: 4048          # Terminates at ~4.00V resting OCV (~80%) after 64mA * 0.73 ohm IR drop
   charge_current: 192           # LilyGO recommends <200mA for stock 470mAh LiPo
-  i2c_watchdog_timeout: 40S     # Use DISABLED if you want the cap to persist across hangs/deep sleep
+  i2c_watchdog_timeout: 40S     # Kicked every 10s by component; use DISABLED to survive hangs/deep sleep
   update_interval: 5s
 
 binary_sensor:
@@ -508,8 +510,6 @@ sensor:
       name: "Battery Voltage"
       on_value:
         - script.execute: update_battery_ui
-    system_voltage:
-      name: "System Voltage"
     vbus_voltage:
       name: "Vbus Voltage"
     charge_current:
@@ -517,6 +517,21 @@ sensor:
       name: "Charge Current"
       on_value:
         - script.execute: update_battery_ui
+
+  # Direct REG 0x0F (SYSV) workaround for ESPHome 2026.11.3 reading REG 0x0D (2.70V)
+  - platform: template
+    name: "System Voltage"
+    unit_of_measurement: "V"
+    device_class: voltage
+    state_class: measurement
+    accuracy_decimals: 2
+    update_interval: 5s
+    lambda: |-
+      uint8_t raw = 0;
+      if (id(sy6970_hub).read_register(0x0F, &raw, 1) == esphome::i2c::ERROR_OK) {
+        return (2304.0f + (raw & 0x7F) * 20.0f) / 1000.0f;
+      }
+      return NAN;
 
   - platform: homeassistant
     id: solar_power
@@ -541,48 +556,3 @@ sensor:
                                        : lv_color_hex(0xF44336);
           lv_obj_set_style_text_color(id(main_pwr_p1), c, LV_PART_MAIN);
           id(last_main_power) = x;
-
-button:
-  - platform: template
-    name: "Dump SY6970 Registers"
-    on_press:
-      - lambda: |-
-          uint8_t single[21] = {0};
-          uint8_t burst[21] = {0};
-
-          // 1. Read each register individually (0x00..0x14)
-          for (uint8_t reg = 0; reg <= 0x14; reg++) {
-            uint8_t val = 0;
-            if (id(sy6970_hub).read_register(reg, &val, 1) == esphome::i2c::ERROR_OK) {
-              single[reg] = val;
-            } else {
-              ESP_LOGW("sy6970_dump", "Single read failed at 0x%02X", reg);
-            }
-          }
-
-          // 2. Single 21-byte burst read starting at 0x00
-          bool burst_ok = (id(sy6970_hub).read_register(0x00, burst, 21) == esphome::i2c::ERROR_OK);
-          if (!burst_ok) {
-            ESP_LOGW("sy6970_dump", "Burst read (0x00..0x14) failed");
-          }
-
-          // 3. Log all 21 registers and flag any single vs. burst discrepancy
-          for (uint8_t reg = 0; reg <= 0x14; reg++) {
-            if (burst_ok && single[reg] != burst[reg]) {
-              ESP_LOGW("sy6970_dump", "REG 0x%02X: single=0x%02X  burst=0x%02X  <-- MISMATCH", reg, single[reg], burst[reg]);
-            } else {
-              ESP_LOGI("sy6970_dump", "REG 0x%02X: single=0x%02X  burst=0x%02X", reg, single[reg], burst[reg]);
-            }
-          }
-
-          // 4. Decode ADC and config registers from single-byte reads
-          uint16_t batv_mv = 2304 + (single[0x0E] & 0x7F) * 20;
-          uint16_t sysv_mv = 2304 + (single[0x0F] & 0x7F) * 20;
-          uint16_t vbus_mv = 2600 + (single[0x11] & 0x7F) * 100;
-          uint16_t ichg_ma = (single[0x12] & 0x7F) * 50;
-          uint16_t vreg_mv = 3840 + ((single[0x06] >> 2) & 0x3F) * 16;
-          uint8_t pn = (single[0x14] >> 3) & 0x07;
-          uint8_t rev = single[0x14] & 0x03;
-
-          ESP_LOGI("sy6970_dump", "Decoded: BATV=%umV (0x%02X) SYSV=%umV (0x%02X) VBUS=%umV ICHG=%umA VREG=%umV PN=%u REV=%u",
-                   batv_mv, single[0x0E], sysv_mv, single[0x0F], vbus_mv, ichg_ma, vreg_mv, pn, rev);
