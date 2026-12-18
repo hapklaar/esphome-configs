@@ -1,7 +1,6 @@
 substitutions:
   device_name: tongou-din16a-05
   friendly_name: Tongou DIN16A - 05
-  # Extracted from T1-U (BK7238) measure_coe KV entry
   voltage_ref: 15883
   current_ref: 123600
   power_ref: 305.9
@@ -24,7 +23,6 @@ api:
 ota:
   - platform: esphome
     encryption:
-#      allow_plaintext_upload: true
 
 wifi:
   ssid: !secret wifi_ssid
