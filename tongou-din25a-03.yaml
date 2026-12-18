@@ -2,7 +2,7 @@ substitutions:
   device_name: tongou-din25a-03
   friendly_name: Tongou DIN25A - 03
   # Extracted from T1-U (BK7238) measure_coe KV entry
-  voltage_ref: 15883
+  voltage_ref: 15950
   current_ref: 123600
   power_ref: 305.9
   energy_ref: 2625
