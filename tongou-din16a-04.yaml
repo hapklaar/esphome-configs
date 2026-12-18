@@ -24,7 +24,7 @@ api:
 ota:
   - platform: esphome
     encryption:
-#      allow_plaintext_upload: true
+      # allow_plaintext_upload: true
 
 wifi:
   ssid: !secret wifi_ssid
@@ -51,16 +51,16 @@ output:
   - platform: gpio
     id: power_led
     pin:
-      number: P21
+      number: P9
       inverted: true
 
 switch:
   - platform: hbridge
     id: relay
     name: "Relay"
-    on_pin: P8
-    off_pin: P6
-    pulse_length: 60ms
+    on_pin: P24
+    off_pin: P26
+    pulse_length: 100ms
     wait_time: 50ms
     restore_mode: RESTORE_DEFAULT_ON
     on_turn_on:
