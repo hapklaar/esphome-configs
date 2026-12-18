@@ -12,7 +12,7 @@ esphome:
   friendly_name: ${friendly_name}
 
 bk72xx:
-  board: t1-u
+  board: cbu
 
 logger:
   baud_rate: 0  # Required: UART1 is shared with the BL0942
