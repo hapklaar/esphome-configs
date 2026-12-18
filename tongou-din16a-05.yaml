@@ -2,7 +2,7 @@ substitutions:
   device_name: tongou-din16a-05
   friendly_name: Tongou DIN16A - 05
   # Extracted from measure_coe KV entry
-  voltage_ref: 15860
+  voltage_ref: 16010
   current_ref: 124330
   #power_ref: 313.7
   #energy_ref: 2692
