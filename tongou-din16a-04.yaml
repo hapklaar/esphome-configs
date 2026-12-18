@@ -110,7 +110,7 @@ sensor:
       accuracy_decimals: 1
       # Remove if Power reads negative with your wiring orientation:
       filters:
-        - multiply: -1
+        - multiply: 1
     energy:
       name: "Energy"
       accuracy_decimals: 3
