@@ -2,10 +2,10 @@ substitutions:
   device_name: tongou-din16a-05
   friendly_name: Tongou DIN16A - 05
   # Extracted from measure_coe KV entry
-  voltage_ref: 15919
-  current_ref: 126540
-  power_ref: 313.7
-  energy_ref: 2692
+  voltage_ref: 15860
+  current_ref: 124330
+  #power_ref: 313.7
+  #energy_ref: 2692
 
 esphome:
   name: ${device_name}
@@ -97,8 +97,8 @@ sensor:
     update_interval: 1s
     voltage_reference: ${voltage_ref}
     current_reference: ${current_ref}
-    power_reference: ${power_ref}
-    energy_reference: ${energy_ref}
+#    power_reference: ${power_ref}
+#    energy_reference: ${energy_ref}
     voltage:
       name: "Voltage"
       accuracy_decimals: 1
