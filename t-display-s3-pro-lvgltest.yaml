@@ -535,7 +535,7 @@ sensor:
 
   - platform: homeassistant
     id: solar_power
-    entity_id: sensor.dds238_2_solar_power
+    entity_id: sensor.basement_tongou_din16a_05_power
     on_value:
       - lvgl.label.update:
           id: solar_pwr_p1
