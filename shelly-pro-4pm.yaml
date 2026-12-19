@@ -56,6 +56,8 @@ wifi:
     ssid: "${device_name}-fallback"
     password: xxxxxxxxxx
 
+captive_portal:
+    
 # To use Ethernet instead of Wi-Fi: comment out wifi: above,
 # uncomment ethernet: below, and change id(wifi_id) in display lambda to id(eth_id)
 # ethernet:
@@ -674,11 +676,11 @@ display:
     lambda: |-
       const auto RED = Color(255, 0, 0);
       const auto GREEN = Color(0, 255, 0);
-      const auto BLUE = Color(0, 0, 255);
+      const auto LIGHT_BLUE = Color(80, 180, 255);
       const auto YELLOW = Color(255, 255, 0);
       const auto WHITE = Color(255, 255, 255);
 
-      const auto HEADER_SEPARATOR_HEIGHT = 4;
+      const auto HEADER_SEPARATOR_HEIGHT = 3;
       const auto HEADER_HIGHT = ${CHANNEL_HIGHT} + HEADER_SEPARATOR_HEIGHT;
 
       // Temperature
@@ -708,7 +710,7 @@ display:
 
       // Draw channels
       for (uint8_t channel = 0; channel < 4; channel++) {
-        auto channel_text_color = id(relays)[channel]->state ? YELLOW : BLUE;
+        auto channel_text_color = id(relays)[channel]->state ? YELLOW : LIGHT_BLUE;
 
         if (channel == id(selected_display_line)) {
           it.filled_rectangle(0, HEADER_HIGHT + channel * ${CHANNEL_HIGHT}, it.get_width(), ${CHANNEL_HIGHT}, channel_text_color);
