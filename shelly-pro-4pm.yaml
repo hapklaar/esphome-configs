@@ -2,7 +2,7 @@ substitutions:
   name: shelly-pro-4pm
   friendly_name: "Shelly Pro 4PM"
   max_temp: "80"
-  restore_mode: RESTORE_DEFAULT_OFF
+  restore_mode: RESTORE_DEFAULT_ON
   relay_1: "Relay 1"
   relay_2: "Relay 2"
   relay_3: "Relay 3"
