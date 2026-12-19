@@ -155,7 +155,7 @@ switch:
     pin:
       mcp23xxx: mcp23s17_hub
       number: 4
-      allow_other_uses: true
+      allow_other_uses: false
       mode:
         output: true
 
@@ -655,12 +655,12 @@ display:
       mirror_x: true
       mirror_y: false
     auto_clear_enabled: true
-    reset_pin:
-      mcp23xxx: mcp23s17_hub
-      number: 4
-      allow_other_uses: true
-      mode:
-        output: true
+#    reset_pin:
+#      mcp23xxx: mcp23s17_hub
+#      number: 4
+#      allow_other_uses: true
+#      mode:
+#        output: true
     cs_pin:
       number: GPIO0
       ignore_strapping_warning: true
