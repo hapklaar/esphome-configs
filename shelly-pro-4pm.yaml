@@ -27,9 +27,15 @@ wifi:
 
 spi:
   - id: spi_bus_1
+    interface: software
     clk_pin: GPIO32
     mosi_pin: GPIO33
     miso_pin: GPIO39
+  - id: spi_bus_2
+    clk_pin:
+      number: GPIO15
+      ignore_strapping_warning: true
+    mosi_pin: GPIO13
 
 mcp23s17:
   - id: mcp23s17_hub
