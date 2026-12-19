@@ -269,6 +269,7 @@ binary_sensor:
 sensor:
   - platform: ade7953_spi
     id: ade7953_1
+    voltage_gain: 4119912
     spi_id: spi_bus_1
     cs_pin: GPIO04
     irq_pin:
@@ -391,6 +392,7 @@ sensor:
 
   - platform: ade7953_spi
     id: ade7953_2
+    voltage_gain: 4117651
     spi_id: spi_bus_1
     cs_pin: GPIO14
     irq_pin:
