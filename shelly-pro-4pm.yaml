@@ -688,7 +688,7 @@ display:
                 id(my_font),
                 WHITE,
                 TextAlign::CENTER_LEFT,
-                "%.1f°C %.0fV", id(temp_id).state, id(my_voltage_1).state);
+                "%.1f°C %.1fV", id(temp_id).state, id(my_voltage_1).state);
 
       // Wifi connected
       it.image(it.get_width(),
