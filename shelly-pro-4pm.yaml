@@ -7,10 +7,8 @@ substitutions:
   relay_2: "Relay 2"
   relay_3: "Relay 3"
   relay_4: "Relay 4"
-  single_click_min_length: 50ms
-  single_click_max_length: 350ms
   CHANNEL_HIGHT: "25"
-  backlight_min: 50%
+  backlight_min: 100%
   backlight_max: 100%
 
 # For PCB v0.1.9 with dual core ESP32
@@ -36,6 +34,7 @@ esp32:
     type: esp-idf
     advanced:
       sram1_as_iram: true
+      flash_chip: generic
 
 logger:
 
@@ -52,12 +51,7 @@ wifi:
   id: wifi_id
   ssid: !secret wifi_ssid
   password: !secret wifi_password
-  ap:
-    ssid: "${device_name}-fallback"
-    password: xxxxxxxxxx
 
-captive_portal:
-    
 # To use Ethernet instead of Wi-Fi: comment out wifi: above,
 # uncomment ethernet: below, and change id(wifi_id) in display lambda to id(eth_id)
 # ethernet:
@@ -97,6 +91,7 @@ light:
     output: display_backlight_output
     name: "Display Backlight"
     id: display_backlight
+    gamma_correct: 1.0
 
 script:
   - id: backlight_script
@@ -209,14 +204,14 @@ binary_sensor:
     id: my_down_key
     pin:
       mcp23xxx: mcp23s17_hub
-      interrupt: CHANGE
       number: 2
       mode:
         input: true
+        pullup: true
       inverted: true
-    on_click:
-      min_length: ${single_click_min_length}
-      max_length: ${single_click_max_length}
+    filters:
+      - delayed_on: 20ms
+    on_press:
       then:
         - if:
             condition:
@@ -232,14 +227,14 @@ binary_sensor:
     id: my_ok_key
     pin:
       mcp23xxx: mcp23s17_hub
-      interrupt: CHANGE
       number: 3
       mode:
         input: true
+        pullup: true
       inverted: true
-    on_click:
-      min_length: ${single_click_min_length}
-      max_length: ${single_click_max_length}
+    filters:
+      - delayed_on: 20ms
+    on_press:
       then:
         - lambda: |-
             id(relays)[id(selected_display_line)]->toggle();
@@ -250,14 +245,14 @@ binary_sensor:
     id: my_up_key
     pin:
       mcp23xxx: mcp23s17_hub
-      interrupt: CHANGE
       number: 5
       mode:
         input: true
+        pullup: true
       inverted: true
-    on_click:
-      min_length: ${single_click_min_length}
-      max_length: ${single_click_max_length}
+    filters:
+      - delayed_on: 20ms
+    on_press:
       then:
         - if:
             condition:
@@ -282,7 +277,7 @@ sensor:
     current_gain_a: 0x600000
     current_gain_b: 0x600000
     use_accumulated_energy_registers: true
-    update_interval: 60s
+    update_interval: 1s
     voltage:
       name: "Voltage 1"
       id: my_voltage_1
@@ -404,7 +399,7 @@ sensor:
     current_gain_a: 0x600000
     current_gain_b: 0x600000
     use_accumulated_energy_registers: true
-    update_interval: 60s
+    update_interval: 1s
     voltage:
       name: "Voltage 2"
       id: my_voltage_2
@@ -672,7 +667,7 @@ display:
     dc_pin:
       number: GPIO2
       ignore_strapping_warning: true
-    update_interval: 5s
+    update_interval: 1s
     lambda: |-
       const auto RED = Color(255, 0, 0);
       const auto GREEN = Color(0, 255, 0);
@@ -683,13 +678,13 @@ display:
       const auto HEADER_SEPARATOR_HEIGHT = 3;
       const auto HEADER_HIGHT = ${CHANNEL_HIGHT} + HEADER_SEPARATOR_HEIGHT;
 
-      // Temperature
+      // Temperature + Voltage
       it.printf(0,
                 ${CHANNEL_HIGHT}/2,
                 id(my_font),
                 WHITE,
                 TextAlign::CENTER_LEFT,
-                "%.1f °C", id(temp_id).state);
+                "%.1f°C %.0fV", id(temp_id).state, id(my_voltage_1).state);
 
       // Wifi connected
       it.image(it.get_width(),
