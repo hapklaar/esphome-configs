@@ -264,15 +264,6 @@ binary_sensor:
               - component.update: my_display
               - script.execute: backlight_script
 
-
-
-interval:
-  - interval: 1s
-    then:
-      - lambda: |-
-          ESP_LOGD("btn", "UP:%d OK:%d DOWN:%d | S1:%d S2:%d S3:%d S4:%d",
-            id(my_up_key).state, id(my_ok_key).state, id(my_down_key).state,
-            id(switch_1).state, id(switch_2).state, id(switch_3).state, id(switch_4).state);
 sensor:
   - platform: ade7953_spi
     id: ade7953_1
@@ -733,3 +724,14 @@ display:
                   TextAlign::CENTER_RIGHT,
                   "%4.1fW ", id(active_powers)[channel]->state);
       }
+
+interval:
+  - interval: 1s
+    then:
+      - lambda: |-
+          char buf[17];
+          for (int i = 0; i < 16; i++) {
+            buf[i] = id(mcp23s17_hub)->digital_read(i) ? '1' : '0';
+          }
+          buf[16] = '\0';
+          ESP_LOGD("mcp", "Pins 0-15: %s (B:2,3,5 | R:8,12,13,14)", buf);
