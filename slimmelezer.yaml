@@ -50,7 +50,7 @@ logger:
 api:
   encryption:
     key: !secret api_secret
-  services:
+  actions:
     service: set_dsmr_key
     variables:
       private_key: string
@@ -67,7 +67,7 @@ api:
           id(dsmr_instance).set_decryption_key(private_key.c_str());
 ota:
   - platform: esphome
-    password: !secret ota_password
+    encryption:
 
 dashboard_import:
   package_import_url: github://zuidwijk/dsmr/slimmelezer.yaml@main
