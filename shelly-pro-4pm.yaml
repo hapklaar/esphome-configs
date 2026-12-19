@@ -264,6 +264,15 @@ binary_sensor:
               - component.update: my_display
               - script.execute: backlight_script
 
+
+
+interval:
+  - interval: 1s
+    then:
+      - lambda: |-
+          ESP_LOGD("btn", "UP:%d OK:%d DOWN:%d | S1:%d S2:%d S3:%d S4:%d",
+            id(my_up_key).state, id(my_ok_key).state, id(my_down_key).state,
+            id(switch_1).state, id(switch_2).state, id(switch_3).state, id(switch_4).state);
 sensor:
   - platform: ade7953_spi
     id: ade7953_1
@@ -277,7 +286,7 @@ sensor:
     current_gain_a: 0x600000
     current_gain_b: 0x600000
     use_accumulated_energy_registers: true
-    update_interval: 1s
+    update_interval: never
     voltage:
       name: "Voltage 1"
       id: my_voltage_1
@@ -399,7 +408,7 @@ sensor:
     current_gain_a: 0x600000
     current_gain_b: 0x600000
     use_accumulated_energy_registers: true
-    update_interval: 1s
+    update_interval: never
     voltage:
       name: "Voltage 2"
       id: my_voltage_2
