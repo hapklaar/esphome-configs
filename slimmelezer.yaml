@@ -8,18 +8,6 @@ esphome:
   project:
     name: zuidwijk.slimmelezer
     version: "2.0"
-  on_boot:
-    then:
-      - if:
-          condition:
-            lambda: return id(has_key);
-          then:
-            - lambda: |-
-                id(dsmr_instance).set_decryption_key(id(stored_decryption_key));
-          else:
-            - logger.log:
-                level: info
-                format: "Not using decryption key. If you need to set a key use Home Assistant service 'ESPHome:  ${device_name}_set_dsmr_key'"
 
 esp8266:
   restore_from_flash: true
@@ -50,21 +38,7 @@ logger:
 api:
   encryption:
     key: !secret api_secret
-  actions:
-    service: set_dsmr_key
-    variables:
-      private_key: string
-    then:
-      - logger.log:
-          format: Setting private key %s. Set to empty string to disable
-          args: [private_key.c_str()]
-      - globals.set:
-          id: has_key
-          value: !lambda "return private_key.length() == 32;"
-      - lambda: |-
-          if (private_key.length() == 32)
-            private_key.copy(id(stored_decryption_key), 32);
-          id(dsmr_instance).set_decryption_key(private_key.c_str());
+
 ota:
   - platform: esphome
     encryption:
@@ -81,31 +55,44 @@ uart:
   rx_pin: D7
   rx_buffer_size: 1700
 
-globals:
-  - id: has_key
-    type: bool
-    restore_value: yes
-    initial_value: "false"
-  - id: stored_decryption_key
-    type: char[32]
-    restore_value: yes
+  ## RESET FUNCTION ##
+switch:
+  - platform: factory_reset
+    name: Restart with Factory Default Settings
+    id: resetbutton
+    internal: true
 
+binary_sensor:
+  - platform: gpio
+    name: "Reset switch GPIO5"
+    pin: 
+      number: GPIO5
+      mode:
+        input: true
+        pullup: false
+    on_press: 
+      then:
+        - logger.log: "Reset button pressed"
+        - switch.turn_on: resetbutton
+
+light:
+  - platform: status_led
+    name: "Status LED"
+    pin: 
+      number: GPIO02
+      inverted: true
+## END RESET FUNCTION ##
+  
 dsmr:
   id: dsmr_instance
   max_telegram_length: 1700
-  # For Luxembourg users set here your decryption key
-  #decryption_key: !secret decryption_key // enable this when using decryption for Luxembourg; key like '00112233445566778899AABBCCDDEEFF'
 
 sensor:
   - platform: dsmr
-    energy_delivered_lux:
-      name: "Energy Consumed Luxembourg"
     energy_delivered_tariff1:
       name: "Energy Consumed Tariff 1"
     energy_delivered_tariff2:
       name: "Energy Consumed Tariff 2"
-    energy_returned_lux:
-      name: "Energy Produced Luxembourg"
     energy_returned_tariff1:
       name: "Energy Produced Tariff 1"
     energy_returned_tariff2:
@@ -154,8 +141,6 @@ sensor:
       accuracy_decimals: 3
     gas_delivered:
       name: "Gas Consumed"
-    gas_delivered_be:
-      name: "Gas Consumed Belgium"
   - platform: uptime
     name: "SlimmeLezer Uptime"
   - platform: wifi_signal
@@ -168,10 +153,6 @@ text_sensor:
       name: "DSMR Identification"
     p1_version:
       name: "DSMR Version"
-    p1_version_be:
-      name: "DSMR Version Belgium"
-#    timestamp:
-#      name: "Timestamp"
   - platform: wifi_info
     ip_address:
       name: "SlimmeLezer IP Address"
