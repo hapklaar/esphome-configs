@@ -73,7 +73,7 @@ wifi:
 # Enable Over The Air Updates
 ota:
   platform: esphome
-  password: !secret ota_password
+  encryption:
 
 # Enable captive portal
 captive_portal:
