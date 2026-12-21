@@ -1,6 +1,6 @@
 substitutions:
   device_name: tongou-din16a-04
-  friendly_name: Tongou DIN16A - 04
+  friendly_name: Tongou DIN - 04
   # Extracted from measure_coe KV entry
   voltage_ref: 15919
   current_ref: 126540
